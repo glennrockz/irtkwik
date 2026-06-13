@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>KAGAW PRODUCTION — Philippines Earthquake Monitor · USGS LIVE</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;600;700&family=Inter:wght@300;400;500;600&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root{
+  --red:#e8002d;--red2:#ff1a45;--gold:#ffc72c;
+  --dark:#06090f;--panel:#0d1220;--card:#111827;
+  --border:#1e2d45;--muted:#8899aa;--text:#ddeeff;
+  --green:#00d46a;--blue:#3b82f6;--phiv:#00e5a0;
+  --orange:#ff6a00;--emsc:#ff6600;--geofon:#a78bfa;--bmkg:#22c1e0;--iris:#c084fc;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--dark);color:var(--text);font-family:'Inter',sans-serif;font-size:15px;min-height:100vh;overflow-x:hidden}
+
+/* LOADING BAR */
+.loading-bar{height:3px;background:linear-gradient(90deg,var(--phiv),var(--gold),var(--phiv));background-size:200%;animation:bar-slide 1.4s linear infinite;display:none}
+.loading-bar.active{display:block}
+@keyframes bar-slide{0%{background-position:0%}100%{background-position:200%}}
+
+/* TICKER */
+.ticker-wrap{background:var(--red);overflow:hidden;white-space:nowrap;padding:6px 0;position:sticky;top:0;z-index:1000}
+.ticker-label{display:inline-block;background:#7a0017;color:#fff;font-family:'Oswald',sans-serif;font-size:13px;letter-spacing:.12em;padding:0 14px;margin-right:12px;font-weight:700}
+.ticker-text{display:inline-block;animation:scroll-left 65s linear infinite;font-family:'Oswald',sans-serif;font-size:13px;letter-spacing:.05em;color:#fff}
+@keyframes scroll-left{from{transform:translateX(100vw)}to{transform:translateX(-100%)}}
+
+/* TOPBAR */
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;background:var(--panel);border-bottom:2px solid var(--border);gap:8px;flex-wrap:wrap}
+.topbar-logo{font-family:'Oswald',sans-serif;font-size:17px;font-weight:700;color:var(--gold);letter-spacing:.08em}
+.topbar-logo span{color:var(--phiv)}
+.topbar-logo .globe{color:var(--emsc)}
+.topbar-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#clock{font-family:'Share Tech Mono',monospace;font-size:13px;color:var(--muted)}
+.live-dot{width:9px;height:9px;border-radius:50%;background:var(--phiv);animation:pulse 1.2s ease-in-out infinite;display:inline-block}
+.live-label{font-family:'Oswald',sans-serif;font-size:12px;color:var(--phiv);letter-spacing:.1em}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.65)}}
+
+/* SOURCE BADGES ROW */
+.source-badge-wrap{display:flex;align-items:center;gap:6px;padding:7px 16px;background:rgba(255,102,0,.06);border-bottom:2px solid rgba(255,102,0,.22);flex-wrap:wrap}
+.src-badge{font-family:'Oswald',sans-serif;font-size:11px;letter-spacing:.12em;display:flex;align-items:center;gap:5px;padding:3px 10px;border-radius:4px;border:1px solid;white-space:nowrap}
+.src-emsc{color:var(--emsc);border-color:rgba(255,102,0,.35);background:rgba(255,102,0,.1)}
+.src-geofon{color:var(--geofon);border-color:rgba(167,139,250,.3);background:rgba(167,139,250,.08)}
+.src-usgs{color:var(--blue);border-color:rgba(59,130,246,.3);background:rgba(59,130,246,.08)}
+.src-phiv{color:var(--phiv);border-color:rgba(0,229,160,.3);background:rgba(0,229,160,.08)}
+.src-bmkg{color:var(--bmkg);border-color:rgba(34,193,224,.3);background:rgba(34,193,224,.08)}
+.src-iris{color:var(--iris);border-color:rgba(192,132,252,.3);background:rgba(192,132,252,.08)}
+.src-dot{width:6px;height:6px;border-radius:50%;animation:pulse 1.2s ease-in-out infinite}
+.source-status-txt{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--muted);margin-left:auto}
+#source-mode{color:var(--emsc);font-weight:700}
+
+/* PIPELINE PANEL */
+.pipeline-panel{background:linear-gradient(135deg,#0a1a2e,#080d18);border-bottom:2px solid rgba(255,102,0,.3);padding:14px 16px}
+.pipeline-header{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.pipeline-title{font-family:'Oswald',sans-serif;font-size:13px;letter-spacing:.15em;color:var(--emsc);font-weight:700}
+.pipeline-badge{font-size:9px;font-family:'Share Tech Mono',monospace;background:rgba(255,102,0,.15);border:1px solid rgba(255,102,0,.35);color:var(--emsc);padding:2px 8px;border-radius:4px}
+.pipeline-flow{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:10px}
+.flow-step{font-family:'Oswald',sans-serif;font-size:10px;letter-spacing:.08em;background:var(--card);border:1px solid var(--border);padding:3px 9px;border-radius:4px;color:var(--muted);white-space:nowrap}
+.flow-step.active-step{border-color:var(--phiv);color:var(--phiv);background:rgba(0,229,160,.1)}
+.flow-arrow{color:var(--muted);font-size:12px}
+.pipeline-input-row{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:start}
+.bulletin-textarea{width:100%;height:100px;background:var(--card);border:1px solid var(--border);color:var(--text);font-family:'Share Tech Mono',monospace;font-size:11px;padding:9px 12px;border-radius:6px;resize:vertical;outline:none;transition:border-color .2s;line-height:1.5}
+.bulletin-textarea:focus{border-color:var(--phiv)}
+.bulletin-textarea::placeholder{color:var(--muted);font-style:italic}
+.pipeline-btn-col{display:flex;flex-direction:column;gap:5px;min-width:106px}
+.btn-pipeline{border:none;border-radius:6px;padding:7px 10px;font-size:11px;font-family:'Inter',sans-serif;font-weight:600;cursor:pointer;transition:opacity .2s,background .2s;white-space:nowrap;text-align:center}
+.btn-pipeline:hover{opacity:.85}
+.btn-parse{background:var(--phiv);color:#000}
+.btn-load-sample{background:rgba(255,199,44,.2);color:var(--gold);border:1px solid rgba(255,199,44,.3)}
+.btn-clear-paste{background:#1e2d45;color:var(--muted)}
+.pipeline-json-output{margin-top:8px;display:none}
+.json-output-label{font-family:'Oswald',sans-serif;font-size:10px;letter-spacing:.15em;color:var(--gold);margin-bottom:4px}
+.json-preview{background:#050b14;border:1px solid rgba(255,199,44,.25);border-radius:5px;padding:8px;font-family:'Share Tech Mono',monospace;font-size:10px;color:#aaddcc;max-height:100px;overflow-y:auto;white-space:pre}
+.parse-status{font-family:'Share Tech Mono',monospace;font-size:10px;margin-top:4px}
+.parse-status.ok{color:var(--phiv)}
+.parse-status.err{color:var(--red2)}
+
+/* HERO */
+.hero{background:linear-gradient(135deg,#0a1520 0%,#0d001a 60%,#001a10 100%);padding:18px 16px 14px;text-align:center;border-bottom:1px solid var(--border);position:relative;overflow:hidden}
+.hero::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 50% 110%,rgba(255,102,0,.1) 0%,transparent 70%);pointer-events:none}
+.hero-eyebrow{font-family:'Oswald',sans-serif;font-size:11px;letter-spacing:.25em;color:var(--emsc);margin-bottom:4px;text-transform:uppercase}
+.hero-flag{font-size:20px;margin-bottom:2px}
+.hero-mag{font-family:'Oswald',sans-serif;font-size:clamp(50px,13vw,86px);font-weight:700;color:var(--red2);line-height:1;text-shadow:0 0 40px rgba(255,26,69,.5);letter-spacing:-.02em}
+.hero-place{font-size:14px;color:var(--text);margin:5px 0 3px;max-width:460px;margin-inline:auto}
+.hero-meta{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:5px}
+.hero-pill{background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:20px;padding:3px 12px;font-size:11px;color:var(--muted);font-family:'Share Tech Mono',monospace}
+.hero-pill b{color:var(--gold)}
+.hero-intensity{font-family:'Oswald',sans-serif;font-size:12px;color:var(--phiv);margin-top:6px;letter-spacing:.1em}
+
+/* NARRATION */
+.narration-wrap{background:var(--panel);border:1px solid var(--border);border-left:4px solid var(--emsc);border-radius:0 8px 8px 0;margin:12px 16px;padding:12px 16px}
+.narration-label{font-family:'Oswald',sans-serif;font-size:10px;letter-spacing:.2em;color:var(--emsc);margin-bottom:6px;display:flex;align-items:center;gap:8px}
+.ai-badge{font-size:9px;background:rgba(59,130,246,.2);color:var(--blue);border:1px solid rgba(59,130,246,.4);padding:1px 6px;border-radius:3px;font-family:'Share Tech Mono',monospace;letter-spacing:.05em}
+#narration-text{font-size:13px;line-height:1.7;color:var(--text);font-style:italic;min-height:52px}
+.narration-actions{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.btn-nar{border:none;border-radius:6px;padding:7px 13px;font-size:12px;font-family:'Inter',sans-serif;font-weight:600;cursor:pointer;transition:opacity .2s;display:flex;align-items:center;gap:5px}
+.btn-nar:hover{opacity:.85}
+.btn-read{background:var(--gold);color:#000}
+.btn-stop{background:#2a3040;color:var(--text)}
+.btn-ai-narrate{background:linear-gradient(135deg,rgba(59,130,246,.3),rgba(0,229,160,.25));color:#90d8ff;border:1px solid rgba(59,130,246,.4)}
+.btn-refresh{background:rgba(255,102,0,.15);color:var(--emsc);border:1px solid rgba(255,102,0,.3)}
+.ai-loading-ring{display:inline-block;width:12px;height:12px;border:2px solid rgba(144,216,255,.3);border-top-color:#90d8ff;border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;margin-right:3px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* MAIN LAYOUT */
+.main-layout{display:grid;grid-template-columns:330px 1fr;height:60vh;min-height:340px}
+
+/* SIDEBAR */
+.sidebar{display:flex;flex-direction:column;background:var(--panel);border-right:1px solid var(--border);overflow:hidden}
+.sidebar-header{padding:9px 13px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.sidebar-title{font-family:'Oswald',sans-serif;font-size:11px;letter-spacing:.1em;color:var(--muted)}
+#eq-count{background:var(--red);color:#fff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px}
+.filter-row{display:flex;gap:5px;padding:7px 10px;border-bottom:1px solid var(--border);flex-shrink:0;flex-wrap:wrap}
+.filter-btn{flex:1;min-width:48px;background:var(--card);border:1px solid var(--border);color:var(--muted);font-size:11px;font-family:'Oswald',sans-serif;letter-spacing:.07em;padding:4px 4px;border-radius:5px;cursor:pointer;transition:all .2s;text-align:center}
+.filter-btn.active{background:var(--red);border-color:var(--red);color:#fff}
+.source-filter-row{display:flex;gap:5px;padding:6px 10px;border-bottom:1px solid var(--border);flex-shrink:0;flex-wrap:wrap}
+.src-filter-btn{font-size:10px;font-family:'Oswald',sans-serif;letter-spacing:.06em;padding:3px 8px;border-radius:4px;cursor:pointer;border:1px solid var(--border);background:var(--card);color:var(--muted);transition:all .18s}
+.src-filter-btn.active-emsc{border-color:var(--emsc);color:var(--emsc);background:rgba(255,102,0,.1)}
+.src-filter-btn.active-geofon{border-color:var(--geofon);color:var(--geofon);background:rgba(167,139,250,.08)}
+.src-filter-btn.active-usgs{border-color:var(--blue);color:var(--blue);background:rgba(59,130,246,.08)}
+.src-filter-btn.active-phiv{border-color:var(--phiv);color:var(--phiv);background:rgba(0,229,160,.08)}
+.src-filter-btn.active-bmkg{border-color:var(--bmkg);color:var(--bmkg);background:rgba(34,193,224,.08)}
+.ph-toggle-btn{font-size:10px;font-family:'Oswald',sans-serif;letter-spacing:.06em;padding:3px 10px;border-radius:4px;cursor:pointer;border:1px solid var(--red);background:rgba(232,0,45,.12);color:var(--red2);margin-left:auto;font-weight:700;transition:all .18s}
+.ph-toggle-btn.active{background:var(--red);color:#fff}
+#list{overflow-y:auto;flex:1}
+
+/* EQ CARD */
+.eq-card{padding:10px 12px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .15s;display:flex;align-items:flex-start;gap:9px}
+.eq-card:hover,.eq-card.active{background:#182030}
+.eq-card.src-emsc-card{border-left:3px solid var(--emsc)}
+.eq-card.src-geofon-card{border-left:3px solid var(--geofon)}
+.eq-card.src-usgs-card{border-left:3px solid var(--blue)}
+.eq-card.src-phiv-card{border-left:3px solid var(--phiv)}
+.eq-card.src-bmkg-card{border-left:3px solid var(--bmkg)}
+.eq-card.src-iris-card{border-left:3px solid var(--iris)}
+.mag-badge{flex-shrink:0;width:42px;height:42px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-family:'Oswald',sans-serif;font-size:14px;font-weight:700}
+.eq-info{flex:1;min-width:0}
+.eq-place{font-size:11px;font-weight:500;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+.eq-meta{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--muted);margin-top:2px}
+.eq-src-tag{font-size:9px;font-family:'Oswald',sans-serif;letter-spacing:.08em;margin-top:2px}
+.eq-narrate-btn{flex-shrink:0;background:none;border:1px solid var(--border);color:var(--gold);border-radius:5px;font-size:12px;padding:3px 6px;cursor:pointer;transition:background .15s}
+.eq-narrate-btn:hover{background:rgba(255,199,44,.1)}
+
+/* MAP — satellite only, no dark toggle */
+#map{height:100%;z-index:0}
+
+/* CUSTOM LOCATION PIN SVG ICON */
+/* Defined inline via JS DivIcon */
+
+/* MAP CONTROLS — simplified */
+.map-controls{padding:9px 16px;background:var(--panel);border-top:1px solid var(--border);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.map-label{font-family:'Oswald',sans-serif;font-size:11px;letter-spacing:.12em;color:var(--muted);margin-right:3px}
+.map-btn{background:var(--card);border:1px solid var(--border);color:var(--text);font-size:12px;padding:5px 11px;border-radius:6px;cursor:pointer;transition:all .18s;font-family:'Inter',sans-serif}
+.map-btn:hover{background:#1e2d45;border-color:var(--emsc)}
+.map-btn.active{background:rgba(255,102,0,.2);border-color:var(--emsc);color:var(--emsc)}
+
+/* DETAIL PANEL */
+.detail-panel{background:var(--panel);border-top:2px solid var(--border);padding:14px 16px}
+.detail-title{font-family:'Oswald',sans-serif;font-size:11px;letter-spacing:.18em;color:var(--muted);margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.detail-title span{color:var(--emsc)}
+.detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px}
+.detail-item{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:9px 13px}
+.detail-item-label{font-size:10px;letter-spacing:.15em;color:var(--muted);text-transform:uppercase;margin-bottom:3px}
+.detail-item-val{font-family:'Share Tech Mono',monospace;font-size:14px;color:var(--gold);font-weight:600}
+.detail-narration{margin-top:12px;background:rgba(255,102,0,.05);border:1px solid rgba(255,102,0,.18);border-radius:8px;padding:11px 13px;font-size:12px;line-height:1.7;color:var(--text);font-style:italic;display:none}
+
+/* LEGEND */
+.legend{display:flex;gap:10px;padding:9px 16px;border-top:1px solid var(--border);flex-wrap:wrap;align-items:center}
+.legend-label{font-family:'Oswald',sans-serif;font-size:10px;letter-spacing:.12em;color:var(--muted);margin-right:3px}
+.legend-item{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted)}
+/* location pin tiny */
+.legend-pin{width:10px;height:13px;display:inline-block;position:relative}
+.legend-pin::before{content:'';position:absolute;top:0;left:1px;width:8px;height:8px;border-radius:50%;background:var(--c)}
+.legend-pin::after{content:'';position:absolute;top:7px;left:3px;width:4px;height:5px;background:var(--c);clip-path:polygon(50% 100%,0 0,100% 0)}
+
+/* FRESHNESS ROW */
+.freshness-row{display:flex;align-items:center;gap:8px;padding:7px 16px;background:var(--panel);border-bottom:1px solid var(--border);flex-wrap:wrap}
+#last-updated{font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--muted)}
+.freshness-badge{font-size:10px;font-family:'Oswald',sans-serif;letter-spacing:.07em;padding:2px 8px;border-radius:4px;background:rgba(255,102,0,.15);color:var(--emsc);border:1px solid rgba(255,102,0,.3)}
+.freshness-badge.stale{background:rgba(255,199,44,.12);color:var(--gold);border-color:rgba(255,199,44,.3)}
+#refresh-countdown{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--muted);margin-left:auto}
+
+/* FOOTER */
+.footer{text-align:center;padding:12px;font-size:11px;color:var(--muted);border-top:1px solid var(--border);background:var(--panel);line-height:1.8}
+.footer a{text-decoration:none}
+.footer .emsc-link{color:var(--emsc)}
+.footer .geofon-link{color:var(--geofon)}
+.footer .usgs-link{color:var(--blue)}
+.footer .phiv-link{color:var(--phiv)}
+.footer b{color:var(--gold)}
+
+/* EMPTY STATE */
+.empty-state{padding:28px 14px;text-align:center;color:var(--muted);font-size:12px}
+.empty-state .big{font-size:28px;margin-bottom:6px}
+
+/* ALERT TOAST */
+.alert-toast{position:fixed;bottom:20px;right:16px;background:#001a10;color:var(--phiv);border:1px solid var(--phiv);border-radius:10px;padding:11px 17px;font-size:12px;font-family:'Oswald',sans-serif;letter-spacing:.06em;z-index:9999;max-width:280px;box-shadow:0 4px 20px rgba(0,0,0,.5);transform:translateY(80px);opacity:0;transition:all .35s ease;pointer-events:none}
+.alert-toast.show{transform:translateY(0);opacity:1}
+.alert-toast.warn{background:#7a0017;color:#fff;border-color:var(--red2)}
+
+/* MOBILE */
+@media(max-width:768px){
+  .main-layout{display:flex;flex-direction:column;height:auto}
+  .sidebar{border-right:none;border-bottom:1px solid var(--border);height:240px}
+  #map{height:380px}
+  .detail-grid{grid-template-columns:1fr 1fr}
+  .narration-wrap{margin:8px}
+  .pipeline-input-row{grid-template-columns:1fr}
+  .pipeline-btn-col{flex-direction:row;flex-wrap:wrap}
+}
+</style>
+</head>
+<body>
+
+<div class="loading-bar" id="loading-bar"></div>
+
+<!-- LIVE TICKER -->
+<div class="ticker-wrap">
+  <span class="ticker-label">🇵🇭 PH SEISMIC WATCH</span>
+  <span class="ticker-text" id="ticker-content">Connecting to USGS (live) · EMSC · Phivolcs · BMKG… • KAGAW PRODUCTION PHILIPPINES EARTHQUAKE MONITOR • Stay safe, Pilipinas! 🇵🇭</span>
+</div>
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <div class="topbar-logo">KAGAW <span>PRODUCTION</span> • <span class="globe">🇵🇭</span> <span>PHILIPPINES EARTHQUAKE MONITOR</span></div>
+  <div class="topbar-right">
+    <span class="live-dot"></span>
+    <span class="live-label">LIVE</span>
+    <span id="clock"></span>
+  </div>
+</div>
+
+<!-- SOURCE BADGES -->
+<div class="source-badge-wrap">
+  <div class="src-badge src-usgs"><span class="src-dot" style="background:var(--blue)"></span>USGS — AUTOMATIC API (LIVE)</div>
+  <div class="src-badge src-emsc"><span class="src-dot" style="background:var(--emsc)"></span>EMSC (BACKUP)</div>
+  <div class="src-badge src-phiv"><span class="src-dot" style="background:var(--phiv)"></span>Phivolcs (OFFICIAL LOCAL CONFIRMATION)</div>
+  <div class="src-badge src-bmkg"><span class="src-dot" style="background:var(--bmkg)"></span>BMKG (REGIONAL BACKUP)</div>
+  <div class="src-badge src-geofon"><span class="src-dot" style="background:var(--geofon)"></span>GEOFON / GFZ (RESEARCH-GRADE)</div>
+  <div class="src-badge src-iris"><span class="src-dot" style="background:var(--iris)"></span>IRIS / EARTHSCOPE (RESEARCH DATA)</div>
+  <div class="source-status-txt">Active: <span id="source-mode">CONNECTING…</span></div>
+</div>
+
+<!-- PHIVOLCS BULLETIN PASTE PIPELINE -->
+<div class="pipeline-panel">
+  <div class="pipeline-header">
+    <div class="pipeline-title">📋 PHIVOLCS BULLETIN INPUT PIPELINE</div>
+    <div class="pipeline-badge">Phivolcs — NO PUBLIC API — PASTE PARSER</div>
+  </div>
+  <div class="pipeline-flow">
+    <div class="flow-step active-step">1 · PHIVOLCS BULLETIN</div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step" id="step-parse">2 · PARSER</div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step" id="step-json">3 · JSON DATA</div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step" id="step-map">4 · MAP + NARRATION</div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step" id="step-alert">5 · ALERTS</div>
+  </div>
+  <div class="pipeline-input-row">
+    <textarea class="bulletin-textarea" id="bulletin-paste" placeholder="Paste Phivolcs bulletin text here…
+Example: 13 June 2026 - 10:30 PM | Magnitude = 4.5 | Depth = 12 km | Location = 05 km S Sto. Tomas, Davao (07.66°N, 125.65°E)
+Copy from: https://earthquake.phivolcs.dost.gov.ph/"></textarea>
+    <div class="pipeline-btn-col">
+      <button class="btn-pipeline btn-parse" onclick="parseBulletinAndLoad()">⚡ Parse &amp; Load</button>
+      <button class="btn-pipeline btn-load-sample" onclick="loadSampleBulletin()">📄 Sample</button>
+      <button class="btn-pipeline btn-clear-paste" onclick="clearBulletin()">🗑 Clear</button>
+    </div>
+  </div>
+  <div class="pipeline-json-output" id="json-output-wrap">
+    <div class="json-output-label">✅ PARSED JSON</div>
+    <div class="json-preview" id="json-preview"></div>
+    <div class="parse-status ok" id="parse-status"></div>
+  </div>
+</div>
+
+<!-- HERO -->
+<div class="hero">
+  <div class="hero-eyebrow">🇵🇭 PHILIPPINES EARTHQUAKE MONITOR — USGS LIVE · EMSC · Phivolcs · BMKG</div>
+  <div class="hero-flag">🇵🇭</div>
+  <div class="hero-mag" id="hero-mag">– –</div>
+  <div class="hero-place" id="hero-place">Loading live earthquake data from USGS…</div>
+  <div class="hero-meta">
+    <span class="hero-pill" id="hero-depth"><b>Depth</b> –</span>
+    <span class="hero-pill" id="hero-time"><b>UTC</b> –</span>
+    <span class="hero-pill" id="hero-total"><b>Events</b> –</span>
+    <span class="hero-pill" id="hero-region"><b>Region</b> –</span>
+  </div>
+  <div class="hero-intensity" id="hero-intensity"></div>
+</div>
+
+<!-- NARRATION -->
+<div class="narration-wrap">
+  <div class="narration-label">
+    📢 KAGAW PRODUCTION NEWSCAST — PHILIPPINES SEISMIC LIVE
+    <span class="ai-badge">✨ AI ENHANCED</span>
+  </div>
+  <div id="narration-text">Awaiting live earthquake data from USGS for the Philippines region…</div>
+  <div class="narration-actions">
+    <button class="btn-nar btn-read" onclick="speakNarration()">🔊 Read Aloud</button>
+    <button class="btn-nar btn-stop" onclick="stopSpeech()">⏹ Stop</button>
+    <button class="btn-nar btn-ai-narrate" id="btn-ai-narrate" onclick="generateAINarration()">✨ AI Narrate</button>
+    <button class="btn-nar btn-refresh" onclick="load()">🔄 Load Live</button>
+  </div>
+</div>
+
+<!-- FRESHNESS ROW -->
+<div class="freshness-row">
+  <span id="last-updated">⏱ Last fetch: –</span>
+  <span class="freshness-badge" id="freshness-badge">LIVE</span>
+  <a href="https://earthquake.usgs.gov/earthquakes/map/" target="_blank" rel="noopener" style="color:var(--blue);font-size:11px;font-family:'Oswald',sans-serif;letter-spacing:.08em;text-decoration:none;">🌎 USGS LIVE MAP ↗</a>
+  <a href="https://www.emsc-csem.org/Earthquake/" target="_blank" rel="noopener" style="color:var(--emsc);font-size:11px;font-family:'Oswald',sans-serif;letter-spacing:.08em;text-decoration:none;">🌐 EMSC ↗</a>
+  <a href="https://earthquake.phivolcs.dost.gov.ph/" target="_blank" rel="noopener" style="color:var(--phiv);font-size:11px;font-family:'Oswald',sans-serif;letter-spacing:.08em;text-decoration:none;">📡 Phivolcs ↗</a>
+  <span id="refresh-countdown" style="margin-left:auto"></span>
+</div>
+
+<!-- MAIN LAYOUT -->
+<div class="main-layout">
+  <div class="sidebar">
+    <div class="sidebar-header">
+      <span class="sidebar-title">🇵🇭 PHILIPPINES SEISMIC EVENTS</span>
+      <span id="eq-count">0</span>
+    </div>
+    <div class="filter-row">
+      <button class="filter-btn active" data-min="0" onclick="setFilter(this)">ALL</button>
+      <button class="filter-btn" data-min="1" onclick="setFilter(this)">M1+</button>
+      <button class="filter-btn" data-min="3" onclick="setFilter(this)">M3+</button>
+      <button class="filter-btn" data-min="5" onclick="setFilter(this)">M5+</button>
+      <button class="filter-btn" data-min="6" onclick="setFilter(this)">M6+</button>
+    </div>
+    <div class="source-filter-row">
+      <button class="src-filter-btn active-usgs" data-src="USGS" onclick="toggleSrcFilter(this)">USGS</button>
+      <button class="src-filter-btn active-emsc" data-src="EMSC" onclick="toggleSrcFilter(this)">EMSC</button>
+      <button class="src-filter-btn active-phiv" data-src="Phivolcs" onclick="toggleSrcFilter(this)">PHIV</button>
+      <button class="src-filter-btn active-bmkg" data-src="BMKG" onclick="toggleSrcFilter(this)">BMKG</button>
+      <button class="src-filter-btn active-geofon" data-src="GEOFON" onclick="toggleSrcFilter(this)">GEOFON</button>
+      <button class="ph-toggle-btn active" id="ph-focus-btn" onclick="togglePHFocus(this)">🇵🇭 PH ONLY</button>
+    </div>
+    <div id="list">
+      <div class="empty-state"><div class="big">🇵🇭</div>Loading live earthquake data from USGS for the Philippines region…</div>
+    </div>
+  </div>
+  <div id="map"></div>
+</div>
+
+<!-- MAP CONTROLS — satellite only, clean -->
+<div class="map-controls">
+  <span class="map-label">MAP:</span>
+  <button class="map-btn active" id="btn-sat">🛰 Satellite View</button>
+  <button class="map-btn" onclick="resetToPH()">🇵🇭 Philippines (Home)</button>
+  <button class="map-btn" onclick="resetView()">🌏 World View</button>
+  <button class="map-btn" onclick="load()">🔄 Refresh All</button>
+  <span style="font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--muted);margin-left:auto">Click any event in the list to drop its red epicenter pin &amp; auto-zoom</span>
+</div>
+
+<!-- LEGEND -->
+<div class="legend">
+  <span class="legend-label">EPICENTER MARK:</span>
+  <span class="legend-item">
+    <svg width="14" height="21" viewBox="0 0 14 21"><circle cx="7" cy="7" r="6" fill="#e8002d" stroke="#fff" stroke-width="1.5"/><polygon points="7,21 1,10 13,10" fill="#e8002d"/></svg>
+    Red pin — appears ONLY when an event is clicked/selected (scales small ↔ large with zoom)
+  </span>
+  <span class="legend-label" style="margin-left:14px">MAGNITUDE KEY:</span>
+  <span class="legend-item"><span style="width:9px;height:9px;border-radius:50%;background:#00d46a;display:inline-block"></span>&lt;3 Minor</span>
+  <span class="legend-item"><span style="width:9px;height:9px;border-radius:50%;background:#ffc72c;display:inline-block"></span>3–5 Light</span>
+  <span class="legend-item"><span style="width:9px;height:9px;border-radius:50%;background:#ff6a00;display:inline-block"></span>5–6 Moderate</span>
+  <span class="legend-item"><span style="width:9px;height:9px;border-radius:50%;background:#e8002d;display:inline-block"></span>6+ Strong</span>
+</div>
+
+<!-- DETAIL PANEL -->
+<div class="detail-panel">
+  <div class="detail-title">EPICENTER REPORT <span>— SELECT EVENT FROM LIST TO VIEW</span></div>
+  <div class="detail-grid" id="detail-grid">
+    <div class="detail-item"><div class="detail-item-label">Magnitude</div><div class="detail-item-val" id="d-mag">–</div></div>
+    <div class="detail-item"><div class="detail-item-label">Location / Epicenter</div><div class="detail-item-val" id="d-place" style="font-size:11px;white-space:normal">Select an event</div></div>
+    <div class="detail-item"><div class="detail-item-label">Depth</div><div class="detail-item-val" id="d-depth">–</div></div>
+    <div class="detail-item"><div class="detail-item-label">Date & Time (UTC)</div><div class="detail-item-val" id="d-time" style="font-size:11px">–</div></div>
+    <div class="detail-item"><div class="detail-item-label">Coordinates</div><div class="detail-item-val" id="d-coords" style="font-size:11px">–</div></div>
+    <div class="detail-item"><div class="detail-item-label">Alert Level</div><div class="detail-item-val" id="d-alert">–</div></div>
+    <div class="detail-item"><div class="detail-item-label">Intensity</div><div class="detail-item-val" id="d-intensity" style="color:var(--phiv)">–</div></div>
+    <div class="detail-item"><div class="detail-item-label">Data Source</div><div class="detail-item-val" id="d-source" style="font-size:11px;color:var(--emsc)">–</div></div>
+  </div>
+  <div class="detail-narration" id="detail-narration"></div>
+</div>
+
+<!-- FOOTER -->
+<div class="footer">
+  <b>SEISMIC DATA SOURCES:</b>
+  <a class="usgs-link" href="https://earthquake.usgs.gov/earthquakes" target="_blank">USGS (Automatic API — Primary Live)</a> &nbsp;·&nbsp;
+  <a class="emsc-link" href="https://www.emsc-csem.org/Earthquake/" target="_blank">EMSC (Backup)</a> &nbsp;·&nbsp;
+  <a class="phiv-link" href="https://earthquake.phivolcs.dost.gov.ph/" target="_blank">Phivolcs (Official Local Confirmation)</a> &nbsp;·&nbsp;
+  <a href="https://www.bmkg.go.id/" target="_blank" style="color:var(--bmkg)">BMKG (Regional Backup)</a> &nbsp;·&nbsp;
+  <a class="geofon-link" href="https://geofon.gfz-potsdam.de/eqinfo/" target="_blank">GEOFON / GFZ (Research-grade)</a> &nbsp;·&nbsp;
+  <a href="https://www.iris.edu/hq/" target="_blank" style="color:var(--iris)">IRIS / EarthScope (Research Data)</a><br>
+  <b>KAGAW PRODUCTION — PHILIPPINES EARTHQUAKE MONITOR</b>
+</div>
+
+<div class="alert-toast" id="alert-toast"></div>
+
+<script>
+/* ══════════════════════════════════════════════════════
+   KAGAW PRODUCTION — PHILIPPINES EARTHQUAKE MONITOR v4
+   Primary: USGS (automatic API, live/realtime)
+   Backups: EMSC, Phivolcs (paste), BMKG (regional)
+   Research-grade: GEOFON/GFZ, IRIS/EarthScope
+   Map: Satellite-only · Red location-pin markers · Click-to-show only
+   ══════════════════════════════════════════════════════ */
+
+const REFRESH_MS = 120000;
+
+/* ── DATA ENDPOINTS ── */
+// USGS FDSN — PRIMARY live/realtime source (also covers IRIS EarthScope data)
+const USGS_URL = 'https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&limit=120&orderby=time&minmagnitude=1.0';
+// EMSC FDSN Web Services (public, no key needed) — backup
+const EMSC_URL = 'https://www.seismicportal.eu/fdsnws/event/1/query?format=json&limit=100&orderby=time&minmag=1.0';
+// GEOFON FDSN (GFZ Potsdam — public) — research-grade
+const GEOFON_URL = 'https://geofon.gfz-potsdam.de/fdsnws/event/1/query?format=json&limit=60&orderby=time&minmag=1.0';
+// BMKG (Indonesia, regional backup — public JSON feed)
+const BMKG_URL = 'https://data.bmkg.go.id/DataMKG/TEWS/gempaterkini.json';
+
+/* Philippines bounding box for PH-focus filter */
+const PH_BOUNDS = {minLat:4, maxLat:21, minLon:115, maxLon:128};
+
+/* ── STATE ── */
+let allQuakes = [];
+let currentFilter = 0;
+let activeSources = new Set(['USGS','EMSC','Phivolcs','BMKG','GEOFON']);
+let phFocus = true;            // default: focus on Philippines region
+let currentNarration = '';
+let activePin = null;          // the ONE visible epicenter pin
+let countdownTimer = null;
+let refreshSeconds = REFRESH_MS / 1000;
+
+/* ══════════════════════════════════════════════════════
+   MAP SETUP — Satellite only, default view: Philippines
+   ══════════════════════════════════════════════════════ */
+const map = L.map('map', {zoomControl:true}).setView([12.5, 122], 6);
+
+// Satellite base layer
+const satBase = L.tileLayer(
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  {maxZoom:19, attribution:'Esri'}
+).addTo(map);
+
+// Place labels overlay on top of satellite
+const satLabels = L.tileLayer(
+  'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+  {maxZoom:19, pane:'overlayPane'}
+).addTo(map);
+
+function resetView(){ map.flyTo([20, 0], 2, {duration:1.4}); }
+function resetToPH(){ map.flyTo([12.5, 122], 6, {duration:1.2}); }
+
+/* ══════════════════════════════════════════════════════
+   EPICENTER PIN ICON — red location-logo, scales with zoom
+   Small at world zoom, larger when zoomed in on the epicenter
+   ══════════════════════════════════════════════════════ */
+function makePinIcon(zoom) {
+  // Scale: small at zoom-out (world), large zoomed in
+  const z = Math.max(2, Math.min(zoom || map.getZoom(), 18));
+  const s = Math.round(8 + (z - 2) * 1.4);  // 8px at z=2, ~32px at z=15
+  const h = Math.round(s * 1.5);
+  const sw = Math.round(s * 0.9);
+  const color = '#e8002d'; // always red — location pin style
+  return L.divIcon({
+    className: '',
+    iconSize: [sw, h],
+    iconAnchor: [Math.round(sw/2), h],
+    popupAnchor: [0, -h],
+    html: `<svg width="${sw}" height="${h}" viewBox="0 0 24 34" xmlns="http://www.w3.org/2000/svg">
+      <filter id="dropshadow" x="-40%" y="-20%" width="180%" height="180%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="rgba(0,0,0,0.6)"/>
+      </filter>
+      <g filter="url(#dropshadow)">
+        <circle cx="12" cy="11" r="10" fill="${color}" stroke="#ffffff" stroke-width="2"/>
+        <circle cx="12" cy="11" r="4" fill="rgba(255,255,255,0.6)"/>
+        <polygon points="12,34 3,18 21,18" fill="${color}"/>
+      </g>
+    </svg>`
+  });
+}
+
+// Re-render pin icon on zoom change so it scales smoothly
+map.on('zoomend', function() {
+  if (activePin) {
+    activePin.setIcon(makePinIcon(map.getZoom()));
+  }
+});
+
+/* ══════════════════════════════════════════════════════
+   CLEAR ACTIVE PIN — removes the single epicenter marker
+   ══════════════════════════════════════════════════════ */
+function clearActivePin() {
+  if (activePin) {
+    map.removeLayer(activePin);
+    activePin = null;
+  }
+}
+
+/* ══════════════════════════════════════════════════════
+   Phivolcs TEXT PARSER (retained from v2)
+   ══════════════════════════════════════════════════════ */
+const MONTHS = {jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11,
+  january:0,february:1,march:2,april:3,june:5,july:6,august:7,september:8,october:9,november:10,december:11};
+
+function parsePhivolcsTime(raw) {
+  if (!raw) return Date.now();
+  try {
+    const iso = new Date(raw);
+    if (!isNaN(iso.getTime())) return iso.getTime();
+    const m1 = raw.match(/(\d{1,2})\s+(\w+)\s+(\d{4})\s*[-–,]?\s*(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
+    if (m1) {
+      let hour=parseInt(m1[4]), min=parseInt(m1[5]);
+      const ampm=(m1[6]||'').toUpperCase();
+      if(ampm==='PM'&&hour!==12) hour+=12;
+      if(ampm==='AM'&&hour===12) hour=0;
+      const mo=MONTHS[m1[2].toLowerCase().slice(0,3)];
+      if(mo!==undefined){const d=new Date(parseInt(m1[3]),mo,parseInt(m1[1]),hour,min,0);return d.getTime()-(8*3600000);}
+    }
+    const m2=raw.match(/(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})/);
+    if(m2){const d=new Date(parseInt(m2[1]),parseInt(m2[2])-1,parseInt(m2[3]),parseInt(m2[4]),parseInt(m2[5]),0);return d.getTime()-(8*3600000);}
+  }catch(e){}
+  return Date.now();
+}
+
+function parseSingleBulletin(text) {
+  const quakes=[];
+  const timeMatch=text.match(/(\d{1,2}\s+\w+\s+\d{4}\s*[-–]\s*\d{1,2}:\d{2}\s*(?:AM|PM)?)/i)||text.match(/(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})/);
+  const timeMs=timeMatch?parsePhivolcsTime(timeMatch[1]):Date.now();
+  const timePst=timeMatch?timeMatch[1].trim():'Unknown';
+  const magMatch=text.match(/magnitude\s*[=:]\s*([\d.]+)/i)||text.match(/\bM\s*=?\s*([\d.]+)/i);
+  const mag=magMatch?parseFloat(magMatch[1]):null;
+  const depMatch=text.match(/depth\s*[=:]\s*([\d.]+)/i)||text.match(/([\d.]+)\s*km(?:s)?\s*(?:deep|depth)/i);
+  const depth=depMatch?parseFloat(depMatch[1]):10;
+  const coordMatch=text.match(/\(\s*([\d.]+)\s*°?\s*[NS][,\s]+([\d.]+)\s*°?\s*[EW]\s*\)/i);
+  let lat=null,lon=null;
+  if(coordMatch){lat=parseFloat(coordMatch[1]);lon=parseFloat(coordMatch[2]);}
+  const locMatch=text.match(/location\s*[=:]\s*(.+?)(?:\n|$)/i)||text.match(/epicenter\s*[=:]\s*(.+?)(?:\n|$)/i);
+  let loc=locMatch?locMatch[1].trim():'Philippines';
+  const intMatch=text.match(/intensity\s*[=:]\s*([IVX]+)/i);
+  const intensity=intMatch?intMatch[1].trim():null;
+  if(mag&&mag>=0.5&&mag<=10){
+    if(!lat)lat=12.5;if(!lon)lon=122;
+    quakes.push({source:'Phivolcs',magnitude:mag,time_pst:timePst,time_ms:timeMs,latitude:lat,longitude:lon,depth_km:depth,location:loc,intensity,classification:'TECTONIC',felt:/felt/i.test(text)});
+  }
+  return quakes;
+}
+
+function parseBulletinTable(text) {
+  const quakes=[];
+  const lines=text.split('\n').map(l=>l.trim()).filter(l=>l.length>5);
+  for(const line of lines){
+    const cells=line.split(/\t|\||\s{2,}/).map(c=>c.trim()).filter(c=>c);
+    if(cells.length<5)continue;
+    try{
+      let rawTime='',latTxt='',lonTxt='',depTxt='',magTxt='',locTxt='';
+      if(/\d{4}|\d{1,2}\s+\w+\s+\d{4}/.test(cells[0])){rawTime=cells[0];latTxt=cells[1];lonTxt=cells[2];depTxt=cells[3];magTxt=cells[4];locTxt=cells.slice(5).join(' ');}
+      else{for(let i=0;i<cells.length;i++){const v=parseFloat(cells[i]);if(v>=1&&v<=10&&cells[i].match(/^\d+\.?\d*$/)){magTxt=cells[i];locTxt=cells.slice(i+1).join(' ');if(i>=4){rawTime=cells[0];latTxt=cells[i-3];lonTxt=cells[i-2];depTxt=cells[i-1];}break;}}}
+      const lat=parseFloat(latTxt),lon=parseFloat(lonTxt),dep=parseFloat(depTxt)||10,mag=parseFloat(magTxt);
+      if(isNaN(lat)||isNaN(lon)||isNaN(mag))continue;
+      if(mag<0.5||mag>10)continue;
+      const timeMs=parsePhivolcsTime(rawTime);
+      quakes.push({source:'Phivolcs',magnitude:mag,time_pst:rawTime,time_ms:timeMs,latitude:lat,longitude:lon,depth_km:dep,location:locTxt||'Philippines',intensity:null,classification:'TECTONIC',felt:false});
+    }catch(e){}
+  }
+  return quakes;
+}
+
+function parseBulletinText(rawText) {
+  if(!rawText||rawText.trim().length<10)return[];
+  const text=rawText.trim();
+  const tableResults=parseBulletinTable(text);
+  if(tableResults.length>0)return tableResults;
+  const blocks=text.split(/\n\s*\n+|={3,}|[-]{3,}/).filter(b=>b.trim().length>20);
+  let all=[];
+  for(const b of blocks)all=all.concat(parseSingleBulletin(b));
+  if(all.length>0)return all;
+  return parseSingleBulletin(text);
+}
+
+function loadSampleBulletin() {
+  document.getElementById('bulletin-paste').value=
+`13 June 2026 - 10:30 PM
+Magnitude = 4.5
+Depth = 12 kilometers
+Location = 05 km S 10° E of Sto. Tomas, Davao del Norte (07.66°N, 125.65°E)
+Tectonic Earthquake
+
+10 June 2026 - 02:15 AM
+Magnitude = 5.8
+Depth = 35 kilometers
+Location = 012 km N 25° W of Calatagan, Batangas (13.95°N, 120.55°E)
+Tectonic Earthquake - Felt Intensity III`;
+  showToast('📄 Sample bulletin loaded — click Parse & Load', false);
+}
+
+function clearBulletin() {
+  document.getElementById('bulletin-paste').value='';
+  document.getElementById('json-output-wrap').style.display='none';
+}
+
+function parseBulletinAndLoad() {
+  const raw=document.getElementById('bulletin-paste').value;
+  if(!raw.trim()){showToast('⚠ Paste a Phivolcs bulletin first',true);return;}
+  const steps=['step-parse','step-json','step-map','step-alert'];
+  steps.forEach((id,i)=>setTimeout(()=>document.getElementById(id).classList.add('active-step'),i*280));
+  const parsed=parseBulletinText(raw);
+  const jsonWrap=document.getElementById('json-output-wrap');
+  const jsonPre=document.getElementById('json-preview');
+  const status=document.getElementById('parse-status');
+  jsonWrap.style.display='block';
+  if(parsed.length===0){
+    jsonPre.textContent='// No earthquakes found. Try full bulletin block.';
+    status.className='parse-status err';status.textContent='❌ No events parsed.';return;
+  }
+  jsonPre.textContent=JSON.stringify(parsed.map(q=>({source:q.source,magnitude:q.magnitude,location:q.location,depth_km:q.depth_km,latitude:q.latitude,longitude:q.longitude,time_pst:q.time_pst})),null,2);
+  status.className='parse-status ok';status.textContent='✅ '+parsed.length+' event(s) parsed → loading map…';
+  ingestQuakes(parsed,'Phivolcs-PASTE');
+  showToast('📡 '+parsed.length+' Phivolcs event(s) loaded',false);
+}
+
+/* ══════════════════════════════════════════════════════
+   LIVE DATA FETCHERS — USGS is PRIMARY/live; others backup
+   ══════════════════════════════════════════════════════ */
+
+// Convert FDSN JSON to internal quake format
+function fdsn2quake(f, source) {
+  try {
+    const p = f.properties || {};
+    const g = f.geometry ? f.geometry.coordinates : [0,0,0];
+    const lon = g[0], lat = g[1], dep = g[2] || 0;
+    const mag = (p.mag !== undefined ? p.mag : (p.magnitude ? p.magnitude.value : null));
+    if (mag === null || isNaN(mag)) return null;
+    const t = p.time ? (typeof p.time === 'object' ? p.time.value : p.time) : null;
+    const timeMs = t ? new Date(t).getTime() : Date.now();
+    const loc = p.place || p.description?.text || p.flynn_region || 'Unknown';
+    return {source, magnitude:parseFloat(mag)||0, latitude:lat, longitude:lon, depth_km:parseFloat(dep)||0,
+      location:loc, time_ms:timeMs, intensity:null, classification:'TECTONIC', felt:false, time_pst:''};
+  } catch(e) { return null; }
+}
+
+// PRIMARY — USGS automatic API, live/realtime
+async function fetchUSGS() {
+  try {
+    const r = await fetch(USGS_URL + '&starttime=' + startISO(), {signal:AbortSignal.timeout(10000)});
+    const d = await r.json();
+    const features = d.features || [];
+    return features.map(f=>{
+      try {
+        const p=f.properties, g=f.geometry.coordinates;
+        return {source:'USGS',magnitude:p.mag||0,latitude:g[1],longitude:g[0],depth_km:g[2]||0,
+          location:p.place||'Unknown',time_ms:p.time,intensity:null,classification:'TECTONIC',felt:false,time_pst:''};
+      } catch(e){return null;}
+    }).filter(Boolean);
+  } catch(e) { console.warn('USGS fetch failed:',e.message); return []; }
+}
+
+async function fetchEMSC() {
+  try {
+    const r = await fetch(EMSC_URL + '&starttime=' + startISO(), {signal:AbortSignal.timeout(10000)});
+    const d = await r.json();
+    const features = d.features || [];
+    return features.map(f=>fdsn2quake(f,'EMSC')).filter(Boolean);
+  } catch(e) { console.warn('EMSC fetch failed:',e.message); return []; }
+}
+
+async function fetchGEOFON() {
+  try {
+    const r = await fetch(GEOFON_URL + '&starttime=' + startISO(), {signal:AbortSignal.timeout(10000)});
+    const d = await r.json();
+    const features = d.features || [];
+    return features.map(f=>fdsn2quake(f,'GEOFON')).filter(Boolean);
+  } catch(e) { console.warn('GEOFON fetch failed:',e.message); return []; }
+}
+
+// BMKG (Indonesia) — regional backup, useful for PH-adjacent events
+async function fetchBMKG() {
+  try {
+    const r = await fetch(BMKG_URL, {signal:AbortSignal.timeout(10000)});
+    const d = await r.json();
+    const items = (d.Infogempa && d.Infogempa.gempa) || [];
+    const list = Array.isArray(items) ? items : [items];
+    return list.map(g=>{
+      try {
+        const mag = parseFloat(g.Magnitude);
+        if (isNaN(mag)) return null;
+        const lat = parseFloat(g.Lintang.replace(/[^\d.\-]/g,'')) * (/LS/i.test(g.Lintang)?-1:1);
+        const lon = parseFloat(g.Bujur.replace(/[^\d.\-]/g,'')) * (/BB/i.test(g.Bujur)?-1:1);
+        const dep = parseFloat((g.Kedalaman||'').replace(/[^\d.]/g,'')) || 10;
+        const dt = g.DateTime ? new Date(g.DateTime).getTime() : Date.now();
+        return {source:'BMKG', magnitude:mag, latitude:lat, longitude:lon, depth_km:dep,
+          location:g.Wilayah||'Indonesia region', time_ms:dt, intensity:null, classification:'TECTONIC', felt:false, time_pst:''};
+      } catch(e){ return null; }
+    }).filter(Boolean);
+  } catch(e) { console.warn('BMKG fetch failed:',e.message); return []; }
+}
+
+function startISO() {
+  // Last 24 hours
+  const d = new Date(Date.now() - 24*3600*1000);
+  return d.toISOString();
+}
+
+/* ── DEDUP across sources (by proximity ~0.2° and similar time ~60s) ── */
+function dedup(quakes) {
+  const out = [];
+  for (const q of quakes) {
+    const dup = out.find(x =>
+      Math.abs(x.latitude - q.latitude) < 0.2 &&
+      Math.abs(x.longitude - q.longitude) < 0.2 &&
+      Math.abs(x.magnitude - q.magnitude) < 0.3 &&
+      Math.abs((x.time_ms||0) - (q.time_ms||0)) < 90000
+    );
+    if (!dup) out.push(q);
+    else if (q.source === 'USGS') {
+      // USGS (primary/live) takes priority
+      Object.assign(dup, q);
+    }
+  }
+  return out;
+}
+
+/* ── MAIN LOAD ── */
+async function load() {
+  document.getElementById('loading-bar').classList.add('active');
+  document.getElementById('source-mode').textContent = 'FETCHING USGS (LIVE)…';
+  document.getElementById('source-mode').style.color = 'var(--gold)';
+  showToast('🌐 Fetching live data from USGS, EMSC, BMKG, GEOFON…', false);
+
+  const [usgsData, emscData, geofonData, bmkgData] = await Promise.all([fetchUSGS(), fetchEMSC(), fetchGEOFON(), fetchBMKG()]);
+
+  // Keep existing Phivolcs paste entries
+  const phivOnly = allQuakes.filter(q=>q.source==='Phivolcs');
+  // USGS first so it wins dedup as the base record; backups fill gaps
+  const combined = dedup([...usgsData, ...emscData, ...bmkgData, ...geofonData, ...phivOnly]);
+  combined.sort((a,b)=>(b.time_ms||0)-(a.time_ms||0));
+
+  const sourcesFound = [];
+  if(usgsData.length>0)sourcesFound.push('USGS('+usgsData.length+') ★LIVE');
+  if(emscData.length>0)sourcesFound.push('EMSC('+emscData.length+')');
+  if(bmkgData.length>0)sourcesFound.push('BMKG('+bmkgData.length+')');
+  if(geofonData.length>0)sourcesFound.push('GEOFON('+geofonData.length+')');
+  if(phivOnly.length>0)sourcesFound.push('Phivolcs('+phivOnly.length+')');
+
+  if(combined.length > 0) {
+    ingestQuakes(combined, 'MULTI');
+    document.getElementById('source-mode').textContent = sourcesFound.join(' · ') || 'LIVE';
+    document.getElementById('source-mode').style.color = usgsData.length>0 ? 'var(--blue)' : 'var(--emsc)';
+    document.getElementById('freshness-badge').textContent = usgsData.length>0 ? 'LIVE (USGS)' : 'LIVE (BACKUP)';
+    document.getElementById('freshness-badge').className = 'freshness-badge';
+  } else {
+    document.getElementById('source-mode').textContent = '❌ ALL SOURCES UNAVAILABLE';
+    document.getElementById('source-mode').style.color = 'var(--red2)';
+    showToast('❌ Cannot reach seismic APIs', true);
+  }
+
+  document.getElementById('loading-bar').classList.remove('active');
+  startCountdown();
+}
+
+/* ── INGEST ── */
+function ingestQuakes(quakes, mode) {
+  if(mode === 'Phivolcs-PASTE') {
+    const others = allQuakes.filter(q=>q.source!=='Phivolcs');
+    allQuakes = dedup([...quakes, ...others]);
+  } else if(mode === 'MULTI') {
+    allQuakes = quakes;
+  } else {
+    allQuakes = dedup([...quakes, ...allQuakes]);
+  }
+  allQuakes.sort((a,b)=>(b.time_ms||0)-(a.time_ms||0));
+
+  // Clear any pin from previous session
+  clearActivePin();
+
+  if(allQuakes.length>0) {
+    // Prefer the latest event within the Philippines focus area when active
+    const phEvents = allQuakes.filter(isInPH);
+    const latest = (phFocus && phEvents.length>0) ? phEvents[0] : allQuakes[0];
+    document.getElementById('hero-mag').textContent = 'M'+latest.magnitude.toFixed(1);
+    document.getElementById('hero-mag').style.color = magColor(latest.magnitude);
+    document.getElementById('hero-place').textContent = latest.location;
+    document.getElementById('hero-depth').innerHTML = `<b>Depth</b> ${Math.round(latest.depth_km)} km`;
+    document.getElementById('hero-time').innerHTML = `<b>UTC</b> ${formatUTC(latest.time_ms)}`;
+    document.getElementById('hero-total').innerHTML = `<b>Events</b> ${allQuakes.length}`;
+    document.getElementById('hero-region').innerHTML = `<b>Source</b> ${latest.source}`;
+    if(latest.intensity) document.getElementById('hero-intensity').textContent='🏠 Intensity: '+latest.intensity;
+    else document.getElementById('hero-intensity').textContent='';
+    currentNarration = buildNarration(latest);
+    document.getElementById('narration-text').textContent = currentNarration;
+  }
+
+  updateTicker(allQuakes.slice(0,10));
+  renderList();
+  document.getElementById('last-updated').textContent = '⏱ Last fetch: '+new Date().toUTCString().slice(0,25)+' UTC';
+}
+
+/* ── COUNTDOWN ── */
+function startCountdown() {
+  if(countdownTimer) clearInterval(countdownTimer);
+  refreshSeconds = REFRESH_MS / 1000;
+  countdownTimer = setInterval(()=>{
+    refreshSeconds--;
+    const m=Math.floor(refreshSeconds/60), s=refreshSeconds%60;
+    document.getElementById('refresh-countdown').textContent=`Auto-refresh: ${m}:${s<10?'0'+s:s}`;
+    if(refreshSeconds<=0){clearInterval(countdownTimer);load();}
+  },1000);
+}
+
+/* ── SOURCE FILTER TOGGLE ── */
+function toggleSrcFilter(btn) {
+  const src = btn.dataset.src;
+  const clsMap={EMSC:'active-emsc',GEOFON:'active-geofon',USGS:'active-usgs',Phivolcs:'active-phiv',BMKG:'active-bmkg'};
+  if(activeSources.has(src)){
+    if(activeSources.size>1){activeSources.delete(src);btn.classList.remove(clsMap[src]);}
+  } else {
+    activeSources.add(src);btn.classList.add(clsMap[src]);
+  }
+  renderList();
+}
+
+/* ── PH-FOCUS FILTER (bounding box around the Philippines) ── */
+function isInPH(q) {
+  return q.latitude >= PH_BOUNDS.minLat && q.latitude <= PH_BOUNDS.maxLat &&
+         q.longitude >= PH_BOUNDS.minLon && q.longitude <= PH_BOUNDS.maxLon;
+}
+function togglePHFocus(btn) {
+  phFocus = !phFocus;
+  btn.classList.toggle('active', phFocus);
+  btn.textContent = phFocus ? '🇵🇭 PH ONLY' : '🌏 ALL REGIONS';
+  renderList();
+}
+
+/* ── RENDER LIST ── */
+function renderList() {
+  const list = document.getElementById('list');
+  list.innerHTML = '';
+  const filtered = allQuakes.filter(q=>
+    q.magnitude >= currentFilter && activeSources.has(q.source) && (!phFocus || isInPH(q))
+  );
+  document.getElementById('eq-count').textContent = filtered.length;
+  if(!filtered.length){
+    list.innerHTML=`<div class="empty-state"><div class="big">🔍</div>No events for current filters.<br>${phFocus?'Try turning off "PH ONLY" to see global events, or ':''}lower the magnitude threshold or enable more sources.</div>`;
+    return;
+  }
+  filtered.forEach(q=>{
+    const idx = allQuakes.indexOf(q);
+    const mag=q.magnitude, color=magColor(mag), bg=magBg(mag);
+    const srcCls = srcCardClass(q.source);
+    const srcTxt = srcLabel(q.source);
+    const card = document.createElement('div');
+    card.className = `eq-card ${srcCls}`;
+    card.dataset.idx = idx;
+    card.innerHTML=`
+      <div class="mag-badge" style="background:${bg};color:${color};border:1px solid ${color}44">M${mag.toFixed(1)}</div>
+      <div class="eq-info">
+        <div class="eq-place">${q.location}</div>
+        <div class="eq-meta">${timeElapsed(q.time_ms)} · Depth ${Math.round(q.depth_km)} km${q.intensity?' · Int.'+q.intensity:''}</div>
+        <div class="eq-src-tag" style="color:${srcColor(q.source)}">${srcTxt}</div>
+      </div>
+      <button class="eq-narrate-btn" onclick="event.stopPropagation();selectQuake(${idx},true)" title="Read aloud">🔊</button>`;
+    card.onclick = ()=>selectQuake(idx, false);
+    list.appendChild(card);
+  });
+}
+
+function setFilter(btn) {
+  document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  currentFilter = parseFloat(btn.dataset.min);
+  renderList();
+}
+
+/* ══════════════════════════════════════════════════════
+   SELECT QUAKE — show ONE pin, zoom to epicenter, clean map
+   ══════════════════════════════════════════════════════ */
+function selectQuake(idx, autoSpeak) {
+  const q = allQuakes[idx];
+  if (!q) return;
+  const lat=q.latitude, lon=q.longitude, mag=q.magnitude, color=magColor(mag);
+
+  // ── Remove ALL existing pins — map stays clean ──
+  clearActivePin();
+
+  // ── Place single red epicenter pin ──
+  const pinIcon = makePinIcon(map.getZoom());
+  activePin = L.marker([lat, lon], {icon: pinIcon}).addTo(map);
+  activePin._quakeIdx = idx;
+
+  // Popup
+  activePin.bindPopup(`
+    <div style="font-family:Oswald,sans-serif;font-size:13px;background:#0d1220;color:#ddeeff;padding:10px 12px;border-radius:7px;min-width:190px;border:1px solid #1e2d45">
+      <div style="font-size:16px;font-weight:700;color:${color};margin-bottom:4px">M${mag.toFixed(1)}</div>
+      <div style="margin-bottom:3px">${q.location}</div>
+      <div style="color:#8899aa;font-size:11px">Depth: ${Math.round(q.depth_km)} km</div>
+      <div style="color:#8899aa;font-size:11px">${formatUTC(q.time_ms)} UTC</div>
+      <div style="margin-top:5px;font-size:10px;color:${srcColor(q.source)}">${srcLabel(q.source)}</div>
+      ${q.intensity?`<div style="color:#ffc72c;font-size:11px;margin-top:3px">Intensity: ${q.intensity}</div>`:''}
+    </div>`
+  ).openPopup();
+
+  // ── Auto zoom in to epicenter ──
+  const targetZoom = mag >= 6 ? 7 : mag >= 4 ? 8 : 9;
+  map.flyTo([lat, lon], targetZoom, {duration: 1.5, easeLinearity: 0.35});
+
+  // ── Highlight card in list ──
+  document.querySelectorAll('.eq-card').forEach(c=>c.classList.remove('active'));
+  const card = document.querySelector(`.eq-card[data-idx="${idx}"]`);
+  if(card){card.classList.add('active');card.scrollIntoView({block:'nearest',behavior:'smooth'});}
+
+  // ── Detail panel ──
+  document.getElementById('d-mag').textContent = 'M'+mag.toFixed(1);
+  document.getElementById('d-mag').style.color = color;
+  document.getElementById('d-place').textContent = q.location;
+  document.getElementById('d-depth').textContent = Math.round(q.depth_km)+' km';
+  document.getElementById('d-time').textContent = formatUTC(q.time_ms)+' UTC';
+  document.getElementById('d-coords').textContent = `${lat.toFixed(4)}°, ${lon.toFixed(4)}°`;
+  document.getElementById('d-alert').textContent = alertLabel(mag);
+  document.getElementById('d-alert').style.color = color;
+  document.getElementById('d-intensity').textContent = q.intensity || '—';
+  document.getElementById('d-source').textContent = srcLabel(q.source);
+  document.getElementById('d-source').style.color = srcColor(q.source);
+
+  // ── Narration ──
+  const nar = buildNarration(q);
+  currentNarration = nar;
+  const dn = document.getElementById('detail-narration');
+  dn.style.display = 'block';
+  dn.textContent = nar;
+  document.getElementById('narration-text').textContent = nar;
+
+  if(autoSpeak) speakNarration();
+}
+
+/* ── TICKER ── */
+function updateTicker(quakes) {
+  if(!quakes||!quakes.length)return;
+  const items = quakes.map(q=>`🌐 [${q.source}] M${q.magnitude.toFixed(1)} — ${q.location} | Depth: ${Math.round(q.depth_km)} km`).join(' • ');
+  document.getElementById('ticker-content').textContent = items + ' • KAGAW PRODUCTION PHILIPPINES EARTHQUAKE MONITOR • Stay safe dont forget to like, share, and follow for more update! 🇵🇭';
+}
+
+/* ── NARRATION BUILDER ── */
+function buildNarration(q) {
+  const mag=q.magnitude, loc=q.location||'Unknown region', dep=Math.round(q.depth_km);
+  const src=q.source==='EMSC'?'the European-Mediterranean Seismological Centre':
+            q.source==='GEOFON'?'GEOFON at GFZ Potsdam Research Centre':
+            q.source==='USGS'?'the United States Geological Survey, automatic live feed':
+            q.source==='BMKG'?'BMKG, the Indonesian Agency for Meteorology, Climatology and Geophysics':
+            'Phivolcs — the Philippine Seismic Network';
+  let magDesc, advisory;
+  if(mag>=7){magDesc='a major';advisory='Serious seismic event. Potential for structural damage. Tsunami alert may be issued for coastal areas.'}
+  else if(mag>=6){magDesc='a strong';advisory='Strong shaking expected over a wide area. Move away from windows and heavy objects.'}
+  else if(mag>=5){magDesc='a moderate';advisory='May have been felt indoors across a wide region. Exercise caution and watch for aftershocks.'}
+  else if(mag>=3){magDesc='a light';advisory='Minor shaking may have been felt by some. No major damage expected.'}
+  else{magDesc='a minor';advisory='Unlikely to be widely felt.'}
+  return `Breaking News. This is Kagaw Production Global Earthquake Update. `+
+    `${src} has detected ${magDesc} earthquake with a magnitude of ${mag.toFixed(1)}, `+
+    `centered near ${loc}. `+
+    `The earthquake occurred at ${formatUTC(q.time_ms)} UTC, at a depth of ${dep} kilometers. `+
+    `${advisory} `+
+    `Global seismic networks continue to monitor this event. `+
+    `Stay safe, and stay informed with Kagaw Production, dont forget to like, share and follow for more update.`;
+}
+
+/* ── AI NARRATION ── */
+async function generateAINarration() {
+  if(allQuakes.length===0){showToast('⚠ No data loaded yet.',true);return;}
+  const q = allQuakes[0];
+  const btn = document.getElementById('btn-ai-narrate');
+  btn.disabled=true;btn.innerHTML='<span class="ai-loading-ring"></span> Generating…';
+  document.getElementById('narration-text').innerHTML='<span style="color:var(--muted);font-style:italic">✨ AI crafting broadcast narration…</span>';
+  const prompt=`You are a professional broadcast journalist for Kagaw Production, a global earthquake news service.
+Write a 4-sentence broadcast-quality earthquake news narration.
+Data:
+- Magnitude: ${q.magnitude.toFixed(1)}
+- Location: ${q.location}
+- Depth: ${Math.round(q.depth_km)} km
+- Time: ${formatUTC(q.time_ms)} UTC
+- Source: ${q.source} (${q.source==='EMSC'?'European-Mediterranean Seismological Centre':q.source==='GEOFON'?'GFZ Potsdam / GEOFON':q.source==='BMKG'?'BMKG Indonesia':q.source==='Phivolcs'?' Philippines':'USGS Automatic API — Live'})
+Start with: "Breaking News. This is Kagaw Production Global Earthquake Update."
+End with: "Stay safe. This has been Kagaw Production, dont forget to like, share , and follow for more update."
+Factual, professional, suitable for text-to-speech. No markdown, no asterisks.`;
+  try{
+    const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'claude-sonnet-4-6',max_tokens:600,messages:[{role:'user',content:prompt}]})});
+    const data=await res.json();
+    const text=(data.content||[]).map(i=>i.text||'').join('').trim();
+    if(text){currentNarration=text;document.getElementById('narration-text').textContent=text;const dn=document.getElementById('detail-narration');dn.style.display='block';dn.textContent=text;showToast('✨ AI narration ready!',false);}
+    else throw new Error('Empty');
+  }catch(e){const nar=buildNarration(q);currentNarration=nar;document.getElementById('narration-text').textContent=nar;showToast('⚠ AI unavailable — standard narration used',true);}
+  btn.disabled=false;btn.innerHTML='✨ AI Narrate';
+}
+
+/* ── TTS ── */
+function speakNarration(){if(!currentNarration){showToast('No data loaded.',false);return}window.speechSynthesis.cancel();const ut=new SpeechSynthesisUtterance(currentNarration);ut.lang='en-PH';ut.rate=0.88;ut.pitch=1;window.speechSynthesis.speak(ut);}
+function stopSpeech(){window.speechSynthesis.cancel();}
+
+/* ── HELPERS ── */
+function magColor(m){if(m>=6)return'#e8002d';if(m>=5)return'#ff6a00';if(m>=3)return'#ffc72c';return'#00d46a';}
+function magBg(m){if(m>=6)return'rgba(232,0,45,.25)';if(m>=5)return'rgba(255,106,0,.22)';if(m>=3)return'rgba(255,199,44,.18)';return'rgba(0,212,106,.15)';}
+function alertLabel(m){if(m>=6)return'🔴 STRONG';if(m>=5)return'🟠 MODERATE';if(m>=3)return'🟡 LIGHT';return'🟢 MINOR';}
+function srcCardClass(s){const m={EMSC:'src-emsc-card',GEOFON:'src-geofon-card',USGS:'src-usgs-card',Phivolcs:'src-phiv-card',BMKG:'src-bmkg-card'};return m[s]||'';}
+function srcColor(s){const m={EMSC:'var(--emsc)',GEOFON:'var(--geofon)',USGS:'var(--blue)',Phivolcs:'var(--phiv)',BMKG:'var(--bmkg)'};return m[s]||'var(--muted)';}
+function srcLabel(s){const m={EMSC:'🌐 EMSC — Backup (European-Mediterranean Seismological Centre)',GEOFON:'🔬 GEOFON / GFZ Potsdam — Research-grade',USGS:'🌎 USGS — Live Primary (Automatic API)',Phivolcs:'📡 Phivolcs — Official Local Confirmation',BMKG:'🇮🇩 BMKG — Regional Backup (Indonesia)'};return m[s]||s;}
+function timeElapsed(ts){const diff=Date.now()-ts;const m=Math.floor(diff/60000);if(m<1)return'Just now';if(m<60)return m+' min ago';const h=Math.floor(m/60);if(h<24)return h+' hr ago';return Math.floor(h/24)+'d ago';}
+function formatUTC(ms){if(!ms)return'–';return new Date(ms).toISOString().replace('T',' ').slice(0,16);}
+function showToast(msg,warn){const t=document.getElementById('alert-toast');t.textContent=msg;t.className='alert-toast show'+(warn?' warn':'');setTimeout(()=>t.classList.remove('show'),4500);}
+
+/* ── CLOCK ── */
+function updateClock(){document.getElementById('clock').textContent='🕐 UTC '+new Date().toUTCString().slice(17,25);}
+setInterval(updateClock,1000);updateClock();
+
+/* ── BOOT ── */
+load();
+</script>
+</body>
+</html>
